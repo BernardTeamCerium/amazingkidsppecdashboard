@@ -52,6 +52,14 @@
     const n = M.projection ? M.projection.months.length : 0;
     return `${WORDS[n] || n} month${n === 1 ? "" : "s"}`;
   };
+  /* With one month left, naming it beats counting it: "Dec 2026", not
+     "one month". */
+  const spanLabel = () => {
+    const ms = M.projection ? M.projection.months : [];
+    if (!ms.length) return spanWords();
+    if (ms.length === 1) return ms[0].full;
+    return `${ms[0].label}–${ms[ms.length - 1].label}`;
+  };
 
   function twin(node, headers, rows) {
     $$(".table-wrap", node).forEach((n) => n.remove());
@@ -145,6 +153,64 @@
       ` Stated per share rather than as a total, so the pool stays right if the share register changes.`;
 
     renderDistributionRequirement(g);
+    renderDistributionPaid(g);
+  }
+
+  function renderDistributionPaid(g) {
+    const p = g.paidDetail;
+    if (!need("card-distpaid", null, p && p.rows && p.rows.length)) return;
+    $("#dp-eyebrow").textContent = `${p.source}`;
+    $("#dp-title").textContent =
+      `What has actually been drawn, ${p.firstMonth} onward`;
+
+    $("#dp-stats").innerHTML = stats([
+      { v: F.usd(p.paidToDate), k: `Drawn in total, over ${p.months} month${p.months === 1 ? "" : "s"}` },
+      { v: F.usd(p.paidMonthly), k: "A month, against the goal of " + F.usdk(g.monthly) },
+      { v: (p.gap >= 0 ? "+" : "−") + F.usd(Math.abs(p.gap)), k: "A month, against the goal" },
+      { v: F.pct0(div(p.paidMonthly, g.monthly) || 0), k: "Of the goal being paid" }
+    ]);
+
+    $("#tbl-distpaid tbody").innerHTML = p.rows.map((x) =>
+      `<tr${x.short ? ' class="row-now"' : ""}><td>${esc(x.name)}</td>` +
+      `<td class="n">${F.pct1(x.share)}</td>` +
+      `<td class="n">${F.usd(x.amount)}</td>` +
+      `<td class="n">${F.usd(x.perMonth)}</td>` +
+      `<td class="n">${Math.abs(x.gap) < 0.005 ? chip("on goal", "good", true)
+        : chip(signedUsd(x.gap), "critical", true)}</td>` +
+      `<td class="n">${F.usd(x.toDate)}</td></tr>`).join("");
+    $("#tbl-distpaid tfoot").innerHTML =
+      `<tr><td>The pool</td><td class="n">100.0%</td><td class="n">${F.usd(g.monthly)}</td>` +
+      `<td class="n">${F.usd(p.paidMonthly)}</td>` +
+      `<td class="n">${Math.abs(p.gap) < 0.005 ? "" : signedUsd(p.gap)}</td>` +
+      `<td class="n">${F.usd(p.paidToDate)}</td></tr>`;
+
+    const warn = $("#dp-warning");
+    if (p.shortMembers.length) {
+      const names = p.shortMembers.map((x) => x.name).join(", ");
+      const owed = p.shortMembers.reduce((a, x) => a + (x.amount - x.perMonth) * p.months, 0);
+      warn.hidden = false;
+      warn.textContent =
+        `The whole ${F.usd(-p.gap)} a month gap is ${names}. ` +
+        `${p.shortMembers.length === 1 ? "That member holds" : "Those members hold"} ` +
+        `${p.shortMembers.map((x) => F.pct0(x.share)).join(", ")} but ` +
+        `${p.shortMembers.length === 1 ? "is being drawn" : "are being drawn"} at the ` +
+        `${F.pct0(g.fullShare / 2)} rate — ${F.usd(owed)} less than the agreed share over ` +
+        `${p.months} month${p.months === 1 ? "" : "s"}. Either the share register is wrong on this ` +
+        `board, or the draw is. Everyone else is exactly on goal, which is why this is worth asking about.`;
+      $("#card-distpaid").dataset.state = "critical";
+    } else {
+      warn.hidden = true;
+      delete $("#card-distpaid").dataset.state;
+    }
+
+    const ch = $("#dp-chip");
+    ch.textContent = p.onGoal ? "On goal" : `${F.usd(-p.gap)} a month short`;
+    ch.className = "chip " + (p.onGoal ? "good" : "critical");
+
+    $("#dp-note").textContent =
+      `Drawn figures are the balance sheet's draws accounts divided by the ${p.months} months ` +
+      `distributions have run, so they are an average rather than a schedule. Distributions began in ` +
+      `${p.firstMonth}; nothing was drawn before that.`;
   }
 
   function renderDistributionRequirement(g) {
@@ -197,38 +263,55 @@
       `actually collected, not the posted rate — at the posted rate every figure here looks about ` +
       `three children a day easier than it is. ` +
       (g.projectedMonthly
-        ? `The Oct–Dec schedule projects ${F.usd(g.projectedMonthly)} a month, ` +
+        ? `The schedule for ${spanLabel()} projects ${F.usd(g.projectedMonthly)} a month, ` +
           `${g.projectedGap >= 0 ? `${F.usd(g.projectedGap)} above` : `${F.usd(-g.projectedGap)} below`} the goal. `
         : "") +
-      `Nothing has been distributed yet this year.`;
+      (g.paidDetail && g.paidDetail.paidToDate
+        ? `${F.usd(g.paidDetail.paidToDate)} has been drawn so far, from ${g.paidDetail.firstMonth}.`
+        : `Nothing has been distributed yet this year.`);
   }
 
   /* ======================= Budget ======================================= */
   function renderBudget() {
     const b = M.budget;
     if (!need("card-budget", null, b && b.lines && b.lines.length)) return;
-    $("#budget-month").textContent = `${b.month}, the last closed month`;
-    $("#budget-title").textContent = b.month;
+    $("#budget-month").textContent = b.pace
+      ? `${b.month} alone, and the ${b.pace.months} months to ${b.pace.to}`
+      : `${b.month}, the last closed month`;
+    $("#budget-title").textContent = b.pace ? `On pace through ${b.pace.to}` : b.month;
+    const mh = $("#bud-month-head"); if (mh) mh.textContent = b.month;
+    const ph = $("#bud-pace-head"); if (ph && b.pace) ph.textContent = `${b.pace.months}-month pace`;
 
     $("#tbl-budget tbody").innerHTML = b.lines.map((l) => {
-      const sev = l.good ? "good" : Math.abs(l.delta) <= l.target * 0.1 ? "warning" : "critical";
+      const hasPace = l.pace !== undefined && l.pace !== null;
+      const sev = l.paceGood ? "good" : Math.abs(l.paceDelta) <= l.target * 0.1 ? "warning" : "critical";
       return `<tr><td>${esc(l.name)}</td>` +
-        `<td class="n">${F.usd(l.actual)}</td>` +
+        `<td class="n">${F.usd(l.actual)}${l.good ? "" : ` <span class="delta down">·</span>`}</td>` +
+        `<td class="n">${hasPace ? F.usd(l.pace) : "—"}</td>` +
         `<td class="n">${F.usd(l.target)}</td>` +
-        `<td class="n">${chip(signedUsd(l.delta), sev, true)}</td></tr>`;
+        `<td class="n">${hasPace ? chip(signedUsd(l.paceDelta), sev, true) : "—"}</td></tr>`;
     }).join("");
 
+    /* The headline is the pace, not the single month: one strong or weak month
+       swings a month-on-month read and barely moves a run rate. */
     const chipEl = $("#budget-chip");
-    chipEl.textContent = b.onBudget ? "On budget" : `${b.offCount} of ${b.lines.length} short`;
-    chipEl.className = "chip " + (b.onBudget ? "good" : "warning");
-    $("#card-budget").dataset.state = b.onBudget ? "good" : "warning";
+    chipEl.textContent = b.onPace ? "On pace" : `${b.offPaceCount} of ${b.lines.length} off pace`;
+    chipEl.className = "chip " + (b.onPace ? "good" : "warning");
+    $("#card-budget").dataset.state = b.onPace ? "good" : "warning";
 
     const cost = b.lines.find((l) => l.name === "Operating cost");
     const rev = b.lines.find((l) => l.name === "Revenue");
+    const net = b.lines.find((l) => l.name === "Net income");
+    const onPaceNames = b.lines.filter((l) => l.paceGood).map((l) => l.name.toLowerCase());
     $("#budget-note").textContent =
-      (cost && cost.good ? `Cost is ${F.usd(-cost.delta)} under the ${F.usdk(cost.target)} budget. ` : "") +
-      (rev && !rev.good ? `Revenue is the one to fix: ${F.usd(-rev.delta)} short of ${F.usdk(rev.target)}. ` : "") +
-      "Net income is measured against the distribution goal, since that is what it has to cover.";
+      (b.pace ? `The pace column averages ${b.pace.from} to ${b.pace.to}. ` : "") +
+      (onPaceNames.length ? `On pace: ${onPaceNames.join(" and ")}. ` : "") +
+      (rev && !rev.paceGood
+        ? `Revenue is the one off pace — ${F.usd(-rev.paceDelta)} a month short of ${F.usdk(rev.target)}. `
+        : "") +
+      (net && !net.good && net.paceGood
+        ? `${b.month} missed the net floor on its own, but the run rate clears it.`
+        : "");
   }
 
   /* ======================= Revenue by census ============================ */
@@ -281,7 +364,11 @@
   function renderGoals() {
     const g = M.goals;
     if (!need("card-goals", null, g && g.list && g.list.length)) return;
-    $("#goals-eyebrow").textContent = `${g.period} · measured against ${M.latestMoney ? M.latestMoney.full : "the latest closed month"}`;
+    $("#goals-eyebrow").textContent = M.pace
+      ? `${g.period} · scored on the ${M.pace.months} months to ${M.pace.to} where there is a run rate`
+      : `${g.period} · measured against ${M.latestMoney ? M.latestMoney.full : "the latest closed month"}`;
+    const gmh = $("#goals-month-head");
+    if (gmh && M.latestMoney) gmh.textContent = M.latestMoney.label + " alone";
 
     const fmt = (v, kind) =>
       v === null || v === undefined ? "—"
@@ -297,8 +384,9 @@
         : `<div class="goal-track"><div class="goal-fill ${x.state}" style="width:${(pct * 100).toFixed(1)}%"></div></div>`;
       return `<tr><td class="goal-name">${esc(x.name)}` +
         (x.taskTitle ? `<span class="sub">Task ${esc(x.task)} — ${esc(x.taskTitle)}</span>` : "") +
-        (x.projected ? `<span class="sub">Projected ${F.usd(x.projected)} a month once distributions start</span>` : "") +
+        (x.paced && x.when ? `<span class="sub">Scored on the ${esc(x.when)}</span>` : "") +
         `</td>` +
+        `<td class="n">${x.isMilestone ? "—" : fmt(x.monthly, x.kind)}</td>` +
         `<td class="n">${x.isMilestone ? "—" : fmt(x.actual, x.kind)}</td>` +
         `<td class="n">${x.isMilestone ? "—" : target}</td>` +
         `<td>${bar}</td>` +
@@ -311,9 +399,11 @@
 
     const milestones = g.list.filter((x) => x.isMilestone);
     $("#goals-note").textContent =
-      `Numbers are read from the last closed month, so they move when a new month is loaded rather ` +
-      `than being typed in twice. The ${milestones.length} programme goals track their task on the ` +
-      `Tasks tab — mark the task done there and the goal follows.`;
+      `Every goal here is stated per month, so every figure is per month — a total drawn over ` +
+      `several months is never held against a monthly target. Where a run rate exists the goal is ` +
+      `scored on it rather than on one month, which is what being on pace means; the single month ` +
+      `sits beside it. Nothing is typed in twice: the ${milestones.length} programme goals track ` +
+      `their task on the Tasks tab, and the rest read the months.`;
   }
 
   /* ======================= Lead band ==================================== */
@@ -391,7 +481,7 @@
     const l = M.latest;
     if (!l) { lead.hidden = true; return; }
     lead.hidden = false;
-    const spark = M.months.map((x) => x.adc);
+    const spark = M.censusMonths.map((x) => x.adc);
     lead.innerHTML =
       `<article class="card hero-card">
          <div class="card-head"><div class="titles">
@@ -410,7 +500,9 @@
          <div class="chart" id="hero-spark" style="margin:-4px 0 -2px"></div>
          <p class="card-note">${l.childDays} child-days across ${l.opDays} operating days.
            ${l.enrolled} children attended at least once; ${l.dormant} more sit on the report with
-           no attendance.</p>
+           no attendance.${M.censusBehind
+             ? ` The books run to ${esc(M.censusBehind.money)}, but the attendance report has not
+                 been updated since, so census stops at ${esc(M.censusBehind.census)}.` : ""}</p>
        </article>` +
       tiles().filter((k) => OVERVIEW_TILES.includes(k.label)).map((k) =>
         `<article class="card tile"${k.state ? ` data-state="${k.state}"` : ""}>
@@ -475,10 +567,10 @@
 
   function renderTrends() {
     const pg = $("#proj-group"); if (pg) pg.hidden = true;
-    if (M.months.length <= 6) { const c = $("#controls"); if (c) c.hidden = true; }
+    if (M.censusMonths.length <= 6 && M.moneyMonths.length <= 6) { const c = $("#controls"); if (c) c.hidden = true; }
 
-    if (need("card-census", "Census", M.months)) {
-      const rows = slice(M.months), labels = yearLabels(rows);
+    if (need("card-census", "Census", M.censusMonths)) {
+      const rows = slice(M.censusMonths), labels = yearLabels(rows);
       legend($("#legend-census"), [
         { name: "Children enrolled", varName: "--series-1" },
         { name: "Average daily census", varName: "--series-2" }
@@ -845,13 +937,13 @@
       sublabels: s.sensitivity.map((x) => (x.perDay === todayLevel ? "today" : x.perDay === goalLevel ? "goal" : "a day")),
       values: s.sensitivity.map((x) => x.revenue),
       states: s.sensitivity.map((x) => (x.perDay === todayLevel || x.perDay === goalLevel ? "--series-1" : "--ord-2")),
-      format: F.usd, yFormat: F.usdk, height: 210, seriesName: `Revenue over ${spanWords()}`,
+      format: F.usd, yFormat: F.usdk, height: 210, seriesName: `Revenue, ${spanLabel()}`,
       tipTitle: (i) => `${s.sensitivity[i].perDay} children a day`,
       tipNote: (i) => `${F.usd(s.sensitivity[i].monthlyRevenue)} a month · ${F.usd(s.sensitivity[i].owners)} distributable`
     });
 
     const revHead = document.querySelector("#tbl-levels thead th:nth-child(2)");
-    if (revHead) revHead.textContent = `Revenue, ${spanWords()}`;
+    if (revHead) revHead.textContent = `Revenue, ${spanLabel()}`;
     $("#tbl-levels tbody").innerHTML = s.sensitivity.map((x) => {
       const mark = x.perDay === todayLevel ? chip("today", "accent")
                  : x.perDay === goalLevel ? chip("the goal", "good") : "";
@@ -1044,8 +1136,8 @@
   function renderAttendance() {
     renderBillingMix();
     renderRooms();
-    if (!need("card-attendance", "Attendance", M.months)) return;
-    const a = M.months;
+    if (!need("card-attendance", "Attendance", M.censusMonths)) return;
+    const a = M.censusMonths;
     Charts.columns($("#chart-attendance"), {
       labels: a.map((x) => x.label), sublabels: a.map((x) => x.full.slice(-4)),
       values: a.map((x) => x.attendance),
@@ -1087,13 +1179,13 @@
 
   /* ======================= Roster movement ============================== */
   function renderRoster() {
-    if (need("card-dormant", "Roster hygiene", M.months)) {
+    if (need("card-dormant", "Roster hygiene", M.censusMonths)) {
       Charts.columns($("#chart-dormant"), {
-        labels: M.months.map((x) => x.label), sublabels: M.months.map((x) => x.full.slice(-4)),
-        values: M.months.map((x) => x.dormant),
+        labels: M.censusMonths.map((x) => x.label), sublabels: M.censusMonths.map((x) => x.full.slice(-4)),
+        values: M.censusMonths.map((x) => x.dormant),
         format: F.int, height: 196, seriesName: "No attendance",
-        tipTitle: (i) => M.months[i].full,
-        tipNote: (i) => `${M.months[i].onReport} on the report, ${M.months[i].enrolled} attended`
+        tipTitle: (i) => M.censusMonths[i].full,
+        tipNote: (i) => `${M.censusMonths[i].onReport} on the report, ${M.censusMonths[i].enrolled} attended`
       });
       const dc = $("#dormant-chip");
       dc.textContent = `${M.latest.dormant} of ${M.latest.onReport} on the report in ${M.latest.label}`;

@@ -59,23 +59,72 @@ const Model = (() => {
       };
     });
     m.moneyMonths = m.months.filter((x) => x.net !== null);
-    m.latest = m.months[m.months.length - 1] || null;
-    m.prior = m.months[m.months.length - 2] || null;
+    /* The two series run to different months: the books close faster than the
+       attendance report arrives. Keeping them apart stops a month with
+       financials but no census from reading as a census of zero. */
+    m.censusMonths = m.months.filter((x) => num(x.childDays) !== null);
+    m.latest = m.censusMonths[m.censusMonths.length - 1] || null;
+    m.prior = m.censusMonths[m.censusMonths.length - 2] || null;
     m.latestMoney = m.moneyMonths[m.moneyMonths.length - 1] || null;
     m.priorMoney = m.moneyMonths[m.moneyMonths.length - 2] || null;
+    m.censusBehind = m.latest && m.latestMoney && m.latest.label !== m.latestMoney.label
+      ? { census: m.latest.full, money: m.latestMoney.full } : null;
 
     /* Realized rate: what the centre has actually collected per child-day.
-       Calculated, never typed in — it is the honest check on the day rate. */
-    const ytdRev = sum(m.moneyMonths, (x) => x.revenue);
-    const ytdDays = sum(m.moneyMonths, (x) => x.childDays);
+       Calculated, never typed in — it is the honest check on the day rate.
+       Only months that have both halves can answer it; a month with revenue
+       but no child-days would otherwise inflate the rate. */
+    const rateMonths = m.moneyMonths.filter((x) => num(x.childDays) !== null);
+    const rateRev = sum(rateMonths, (x) => x.revenue);
+    const rateDays = sum(rateMonths, (x) => x.childDays);
+    /* What those child-days would have billed at the rate in force each month.
+       Comparing a blend of two rates against either one alone would read a rate
+       rise as a change in collections. */
+    const billed = sum(rateMonths,
+      (x) => x.childDays * (x.rate || raw.perDiemPrior || raw.perDiem));
     m.ytd = {
-      revenue: ytdRev, childDays: ytdDays, cost: sum(m.moneyMonths, (x) => x.cost),
+      revenue: sum(m.moneyMonths, (x) => x.revenue),
+      cost: sum(m.moneyMonths, (x) => x.cost),
       net: sum(m.moneyMonths, (x) => x.net),
-      perChildDay: div(ytdRev, ytdDays)
+      childDays: rateDays,
+      rateMonthCount: rateMonths.length,
+      rateThrough: rateMonths.length ? rateMonths[rateMonths.length - 1].full : null,
+      perChildDay: div(rateRev, rateDays),
+      billed
     };
     /* Against the rate that was actually billed over those months. Dividing by a
        newly raised rate would read a rate rise as a collapse in collections. */
-    m.ytd.realization = div(m.ytd.perChildDay, raw.perDiemPrior || raw.perDiem);
+    m.ytd.realization = div(rateRev, billed);
+
+    /* -- pace ---------------------------------------------------------------
+       A single month answers "did we hit it"; a trailing average answers "are
+       we on pace", which is a different and usually fairer question. One strong
+       or weak month swings the first and barely moves the second. */
+    const PACE_MONTHS = 3;
+    if (m.moneyMonths.length) {
+      const win = m.moneyMonths.slice(-PACE_MONTHS);
+      const avg = (f) => div(sum(win, f), win.length);
+      m.pace = {
+        months: win.length,
+        from: win[0].full, to: win[win.length - 1].full,
+        revenue: avg((x) => x.revenue),
+        cost: avg((x) => x.cost),
+        net: avg((x) => x.net),
+        margin: div(sum(win, (x) => x.net), sum(win, (x) => x.revenue))
+      };
+      /* Census runs on its own window: it can reach further back, or not as
+         far, as the books. Averaged over child-days rather than over the
+         monthly averages, so a short month does not count as a full one. */
+      const cwin = m.censusMonths.slice(-PACE_MONTHS);
+      if (cwin.length) {
+        m.pace.censusMonths = cwin.length;
+        m.pace.censusFrom = cwin[0].full;
+        m.pace.censusTo = cwin[cwin.length - 1].full;
+        m.pace.adc = div(sum(cwin, (x) => x.childDays), sum(cwin, (x) => x.opDays));
+        m.pace.attendance = div(m.pace.adc, div(sum(cwin, (x) => x.enrolled), cwin.length));
+        m.pace.started = div(sum(cwin, (x) => x.started || 0), cwin.length);
+      }
+    }
 
     /* -- projection ------------------------------------------------------- */
     const p = raw.projection;
@@ -105,7 +154,10 @@ const Model = (() => {
         perChildPerMonth: rate * Math.round(totalOpDays / months.length) * perDiem,
         pendingValue: raw.roster
           ? raw.roster.pending * rate * sum(pendingMonths, (x) => x.opDays) * perDiem : null,
-        pendingMonthCount: pendingMonths.length
+        pendingMonthCount: pendingMonths.length,
+        /* Read off the first open month that assumes them, so it cannot go on
+           naming a month that has already closed. */
+        pendingStartLabel: pendingMonths.length ? pendingMonths[0].full : null
       };
       m.projection.atRealizedRate = m.ytd.realization
         ? m.projection.totalRevenue * m.ytd.realization : null;
@@ -402,6 +454,25 @@ const Model = (() => {
         /* True when the stated floor cannot reach the pool by any route — a
            statement about arithmetic, not about the plan's ambition. */
         floorShort: floorYields ? floorYields.gapEveryDollar < 0 : false,
+        /* Goal against what was actually drawn, per member. The totals hide the
+           thing worth seeing, which is that a shortfall can be one member. */
+        paidDetail: (() => {
+          const pd = d.paid;
+          if (!pd || !pd.byMember || !pd.months) return null;
+          const rows = perMember.map((mem) => {
+            const rec = pd.byMember.find((x) => x.name === mem.name);
+            const perMonth = rec ? div(rec.toDate, pd.months) : 0;
+            return { ...mem, toDate: rec ? rec.toDate : 0, perMonth,
+                     gap: perMonth - mem.amount, short: perMonth < mem.amount - 0.005 };
+          });
+          const paidMonthly = sum(rows, (x) => x.perMonth);
+          return {
+            ...pd, rows, paidMonthly, paidToDate: sum(rows, (x) => x.toDate),
+            gap: paidMonthly - monthly,
+            shortMembers: rows.filter((x) => x.short),
+            onGoal: rows.every((x) => !x.short)
+          };
+        })(),
         paidSoFar: (m.planVsActual || []).reduce(
           (a, x) => a + ((x.rows.find((r) => r.name === "Paid to owners") || {}).actual || 0), 0),
         projectedMonthly: d.schedule && d.schedule.length ? null : null
@@ -536,6 +607,9 @@ const Model = (() => {
         return { name, actual, target, delta, lowerIsBetter: !!lowerIsBetter, good,
                  pct: div(actual, target) };
       };
+      /* Same comparison against the trailing average, so a month that missed
+         and a run rate that is fine can both be seen at once. */
+      const paceOf = { Revenue: "revenue", "Operating cost": "cost", "Net income": "net" };
       /* Net income is measured against the floor set for it, not against the
          distribution pool — the two are different numbers, and conflating them
          hid the fact that the floor does not reach the pool. */
@@ -548,8 +622,19 @@ const Model = (() => {
           line("Net income", lm.net, netTarget === undefined ? null : netTarget, false)
         ].filter(Boolean)
       };
+      m.budget.lines = m.budget.lines.map((l) => {
+        const key = paceOf[l.name];
+        const paceVal = m.pace && key ? m.pace[key] : null;
+        if (paceVal === null || paceVal === undefined) return l;
+        const paceDelta = paceVal - l.target;
+        return { ...l, pace: paceVal, paceDelta,
+                 paceGood: l.lowerIsBetter ? paceDelta <= 0 : paceDelta >= 0 };
+      });
+      m.budget.pace = m.pace || null;
       m.budget.onBudget = m.budget.lines.every((l) => l.good);
       m.budget.offCount = m.budget.lines.filter((l) => !l.good).length;
+      m.budget.onPace = m.budget.lines.every((l) => l.paceGood !== false);
+      m.budget.offPaceCount = m.budget.lines.filter((l) => l.paceGood === false).length;
     }
 
     /* -- goals --------------------------------------------------------------
@@ -559,19 +644,40 @@ const Model = (() => {
     if (raw.goals && raw.goals.list) {
       const tasks = raw.tasks || [];
       const lm = m.latestMoney, lc = m.latest, d = m.distributions;
-      /* Distributions: nothing has been paid yet, so the honest actual is zero
-         and the projection is context, not achievement. */
-      const paidToOwners = (m.planVsActual || []).reduce(
-        (a, x) => a + ((x.rows.find((r) => r.name === "Paid to owners") || {}).actual || 0), 0);
+      const pace = m.pace;
+      /* Every goal here is stated per month, so every actual must be per month
+         too. Summing draws across months and holding the total against a
+         monthly target reads two months of paying exactly 90% of the goal as
+         having beaten it. */
+      const pd = raw.distributions && raw.distributions.paid;
+      const paidPerMonth = pd && pd.months
+        ? div(sum(pd.byMember || [], (x) => x.toDate), pd.months) : null;
       const projectedOwners = d && d.schedule.length
         ? d.totals.owners / d.schedule.length : null;
+      const paceWhen = pace
+        ? `${pace.months} months to ${pace.to}` : (lm ? lm.full : null);
+      const censusWhen = pace && pace.censusMonths
+        ? `${pace.censusMonths} months to ${pace.censusTo}` : (lc ? lc.full : null);
 
+      /* `actual` is what the goal is scored on; `monthly` is the last closed
+         month, shown beside it. Where a trailing average exists it is the
+         fairer score, which is what "on pace" means. */
       const read = {
-        revenue:      lm ? { actual: lm.revenue, when: lm.full } : null,
-        cost:         lm ? { actual: lm.cost, when: lm.full } : null,
-        adc:          lc ? { actual: lc.adc, when: lc.full } : null,
-        started:      lc ? { actual: lc.started, when: lc.full } : null,
-        distribution: { actual: paidToOwners, when: lm ? lm.full : null, projected: projectedOwners }
+        revenue:      lm ? { actual: pace ? pace.revenue : lm.revenue, monthly: lm.revenue,
+                             paced: !!pace, when: paceWhen } : null,
+        cost:         lm ? { actual: pace ? pace.cost : lm.cost, monthly: lm.cost,
+                             paced: !!pace, when: paceWhen } : null,
+        adc:          lc ? { actual: pace && pace.adc != null ? pace.adc : lc.adc,
+                             monthly: lc.adc, paced: !!(pace && pace.adc != null),
+                             when: censusWhen } : null,
+        started:      lc ? { actual: pace && pace.started != null ? pace.started : lc.started,
+                             monthly: lc.started, paced: !!(pace && pace.started != null),
+                             when: censusWhen } : null,
+        distribution: paidPerMonth === null
+          ? { actual: 0, monthly: 0, when: lm ? lm.full : null, projected: projectedOwners }
+          : { actual: paidPerMonth, monthly: paidPerMonth, paced: true,
+              when: `${pd.months} month${pd.months === 1 ? "" : "s"} from ${pd.firstMonth}`,
+              projected: projectedOwners }
       };
 
       /* A goal that keeps its own copy of a target will eventually disagree with
@@ -600,7 +706,8 @@ const Model = (() => {
              reads red at 99% teaches people to ignore the colour. */
           const near = g.lowerIsBetter
             ? actual <= g.target * 1.1 : actual >= g.target * 0.9;
-          return { ...g, actual, when: r.when, projected: r.projected,
+          return { ...g, actual, monthly: r.monthly, paced: !!r.paced, when: r.when,
+            projected: r.projected,
             pct: div(actual, g.target), delta: actual - g.target,
             state: hit ? "good" : near ? "warning" : "critical",
             label: hit ? "Met" : near ? "Close" : "Behind" };

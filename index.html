@@ -62,7 +62,7 @@
       <span class="section-note" id="budget-month">—</span>
     </div>
     <div class="grid">
-      <article class="card col-5" id="card-budget">
+      <article class="card col-6" id="card-budget">
         <div class="card-head">
           <div class="titles">
             <div class="eyebrow">Against the goals</div>
@@ -72,14 +72,14 @@
         </div>
         <div class="table-wrap">
           <table class="data" id="tbl-budget">
-            <thead><tr><th>&nbsp;</th><th class="n">Actual</th><th class="n">Goal</th><th class="n">Difference</th></tr></thead>
+            <thead><tr><th>&nbsp;</th><th class="n" id="bud-month-head">Last month</th><th class="n" id="bud-pace-head">3-month pace</th><th class="n">Goal</th><th class="n">Pace vs. goal</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
         <p class="card-note" id="budget-note"></p>
       </article>
 
-      <article class="card col-7" id="card-revcensus">
+      <article class="card col-6" id="card-revcensus">
         <div class="card-head">
           <div class="titles">
             <div class="eyebrow" id="revc-eyebrow">What a day of census is worth</div>
@@ -145,7 +145,7 @@
         </div>
         <div class="table-wrap">
           <table class="data" id="tbl-goals">
-            <thead><tr><th>Goal</th><th class="n">Now</th><th class="n">Target</th><th>Progress</th><th class="n">Status</th></tr></thead>
+            <thead><tr><th>Goal</th><th class="n" id="goals-month-head">Last month</th><th class="n">Scored on</th><th class="n">Target</th><th>Progress</th><th class="n">Status</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -263,6 +263,26 @@
           </table>
         </div>
         <p class="card-note" id="dg-note"></p>
+      </article>
+
+      <article class="card col-12" id="card-distpaid">
+        <div class="card-head">
+          <div class="titles">
+            <div class="eyebrow" id="dp-eyebrow">Paid against the goal</div>
+            <h3 id="dp-title">What has actually been drawn</h3>
+          </div>
+          <div class="card-meta"><span class="chip" id="dp-chip">—</span></div>
+        </div>
+        <div class="stat-strip" id="dp-stats"></div>
+        <div class="table-wrap">
+          <table class="data" id="tbl-distpaid">
+            <thead><tr><th>Member</th><th class="n">Share</th><th class="n">Goal, a month</th><th class="n">Drawn, a month</th><th class="n">Difference</th><th class="n">Drawn to date</th></tr></thead>
+            <tbody></tbody>
+            <tfoot></tfoot>
+          </table>
+        </div>
+        <p class="ed-warning" id="dp-warning" hidden></p>
+        <p class="card-note" id="dp-note"></p>
       </article>
 
       <article class="card col-7" id="card-distreq">

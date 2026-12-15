@@ -39,16 +39,16 @@ window.AKP_DATA = {
   meta: {
     facility: "Amazing Kids PPEC",
     boardName: "Operations Board",
-    asOf: "September 30, 2026",
-    period: "Census through Sep · P&L through Jul · bank through Sep",
+    asOf: "November 30, 2026",
+    period: "P&L and census through Nov 2026",
     sampleData: false,
     logo: "assets/img/logo.png",
     logoAlt: "Amazing Kids PPEC — Prescribed Pediatric Extended Care",
-    sourceNote: "Census and attendance are aggregated from the monthly attendance report " +
-      "(Jan–Sep 2026). Revenue, cost and cash come from the management report for the period " +
-      "ended 7/31/2026, prepared 8/28/2026, on a cash basis; the bank statements run through " +
-      "30 September 2026. Roster, day rate and staffing are as reported on September 1. No " +
-      "child-level or member-level detail is stored on this page."
+    sourceNote: "Revenue, cost, cash and owner draws come from the Profit and Loss and Balance " +
+      "Sheet for January–November 2026, prepared 12/15/2026 on a cash basis. Census and " +
+      "attendance are aggregated from the monthly attendance reports for January–November 2026. " +
+      "Roster, day rate and staffing are as reported on September 1. No child-level detail is " +
+      "stored on this page."
   },
 
   /* ---- The roster today -------------------------------------------------- */
@@ -131,8 +131,13 @@ window.AKP_DATA = {
     { label: "May", full: "May 2026", enrolled: 18, onReport: 25, opDays: 20, childDays: 324, started: 1, stopped: 0, revenue: 96294.66, cost: 59424.22 },
     { label: "Jun", full: "Jun 2026", enrolled: 20, onReport: 25, opDays: 22, childDays: 346, started: 2, stopped: 0, revenue: 76100.84, cost: 64527.16 },
     { label: "Jul", full: "Jul 2026", enrolled: 20, onReport: 25, opDays: 23, childDays: 372, started: 2, stopped: 2, revenue: 90629.63, cost: 83919.86 },
-    { label: "Aug", full: "Aug 2026", enrolled: 20, onReport: 24, opDays: 20, childDays: 327, started: 1, stopped: 1, revenue: 80931.62, cost: 69410.54 },
-    { label: "Sep", full: "Sep 2026", enrolled: 21, onReport: 22, opDays: 21, childDays: 362, started: 2, stopped: 1, revenue: 75490.24, cost: 61774.21 }
+    { label: "Aug", full: "Aug 2026", enrolled: 20, onReport: 24, opDays: 20, childDays: 327, started: 1, stopped: 1, revenue: 80931.62, cost: 69920.54 },
+    { label: "Sep", full: "Sep 2026", enrolled: 21, onReport: 22, opDays: 21, childDays: 362, started: 2, stopped: 1, revenue: 75490.24, cost: 61774.21 },
+    /* `rate` is the day rate billed that month; it is only set where it differs
+       from perDiemPrior, so the realized-rate check compares each month with
+       what it was actually billing. */
+    { label: "Oct", full: "Oct 2026", enrolled: 20, onReport: 24, opDays: 22, childDays: 373, started: 1, stopped: 2, revenue: 114888.34, cost: 71098.08, rate: 300.73 },
+    { label: "Nov", full: "Nov 2026", enrolled: 22, onReport: 23, opDays: 19, childDays: 303, started: 2, stopped: 0, revenue: 81197.10, cost: 71351.69, rate: 300.73 }
   ],
   financeNote: "Cash basis: income lands when the payment arrives, not when the care was " +
     "delivered, so a heavy claims batch inflates one month and starves the next. May's $96.3K " +
@@ -140,16 +145,14 @@ window.AKP_DATA = {
 
   /* ---- Rooms, latest month ----------------------------------------------- */
   rooms: {
-    month: "September 2026",
+    month: "November 2026",
     /* childDays per room; the daily census for each is calculated from the
-       operating days of the matching month. Pending Admission is a room on the
-       attendance report, and the children in it are attending — see
-       billingMix for why that matters to revenue. */
+       operating days of the matching month. */
     list: [
-      { name: "Main Room",         attending: 12, onReport: 12, childDays: 211 },
-      { name: "Total Care Room",   attending:  4, onReport:  4, childDays:  66 },
-      { name: "Pending Admission", attending:  4, onReport:  5, childDays:  66 },
-      { name: "Infant Room",       attending:  1, onReport:  1, childDays:  19 }
+      { name: "Main Room",         attending: 11, onReport: 12, childDays: 151 },
+      { name: "Total Care Room",   attending:  4, onReport:  4, childDays:  61 },
+      { name: "Infant Room",       attending:  4, onReport:  4, childDays:  54 },
+      { name: "Pending Admission", attending:  3, onReport:  3, childDays:  37 }
     ],
     partnerSchool: { name: "Sunflower Christian Academy", children: 14 }
   },
@@ -160,7 +163,6 @@ window.AKP_DATA = {
      Change any input and the table, the chart and the totals follow. */
   projection: {
     attendanceRate: 0.80,
-    pendingStartLabel: "October 2026",
     realizedPerChildDay: 235.91,
     months: [
       /* September is closed. It keeps its projection inputs so the plan can still
@@ -176,12 +178,31 @@ window.AKP_DATA = {
           toOwners: 0,
           source: "Truist consolidated statement, 30 September 2026"
         } },
-      { label: "Oct", full: "Oct 2026", weekdays: 22, closures: 0, enrolled: 21, closureNote: "no closure assumed" },
-      { label: "Nov", full: "Nov 2026", weekdays: 21, closures: 2, enrolled: 21, closureNote: "Thanksgiving, Thu Nov 26 and Fri Nov 27" },
+      { label: "Oct", full: "Oct 2026", weekdays: 22, closures: 0, enrolled: 21, closureNote: "no closure assumed",
+        closed: true,
+        actual: {
+          moneyIn: 114888.34,      /* fee for service income — cash collected */
+          moneyOut: 71098.08,      /* cost of goods sold plus total expenses */
+          closingCash: 112555.82,
+          closingDebt: 48557.08,   /* card 17,626.98 + line of credit 30,930.10 */
+          toOwners: 22500,         /* the first distribution of the year */
+          source: "P&L and balance sheet, Jan–Nov 2026"
+        } },
+      { label: "Nov", full: "Nov 2026", weekdays: 21, closures: 2, enrolled: 21, closureNote: "Thanksgiving, Thu Nov 26 and Fri Nov 27",
+        closed: true,
+        actual: {
+          moneyIn: 81197.10,
+          moneyOut: 71351.69,
+          closingCash: 99220.70,
+          closingDebt: 47876.55,   /* card 17,957.41 + line of credit 29,919.14 */
+          toOwners: 22500,
+          source: "P&L and balance sheet, Jan–Nov 2026"
+        } },
       { label: "Dec", full: "Dec 2026", weekdays: 23, closures: 2, enrolled: 21, closureNote: "Christmas Eve and Christmas Day, Thu Dec 24 and Fri Dec 25" }
     ],
     assumptions: [
-      "19 children enrolled today, and the 2 pending children both start in October — 21 from October on.",
+      "19 children enrolled today, and the 2 pending children are assumed to start in the first " +
+      "projected month — 21 from then on.",
       "80% attendance, applied to enrolment. August ran close to that, so it matches the recent run rate.",
       "The day rate is billed for every day a child attends.",
       "Operating days are weekdays less the closures named in the table. Adjust them there if the calendar differs.",
@@ -242,6 +263,22 @@ window.AKP_DATA = {
       fullShare: 0.20,
       cadence: "a month",
       note: "$5,000 a month for each 20% held, so $2,500 for each 10%."
+    },
+    /* What has actually been drawn, from the balance sheet's draws accounts.
+       Recorded per member because the totals hide the thing worth seeing. */
+    paid: {
+      through: "November 30, 2026",
+      source: "Balance sheet draws accounts, as of 30 November 2026",
+      firstMonth: "October 2026",
+      months: 2,
+      byMember: [
+        { name: "Eliecer Vallejo", toDate: 10000 },
+        { name: "Juan Labrador",   toDate: 10000 },
+        { name: "Miguel Montes",   toDate: 10000 },
+        { name: "Ivan Velasquez",  toDate:  5000 },
+        { name: "Matt Klynsmith",  toDate:  5000 },
+        { name: "Bernard Frazier", toDate:  5000 }
+      ]
     },
     note: "Distributions are paid from cash actually collected, not from projected revenue, and " +
       "never below one month of operating cost left in the bank.",
@@ -331,49 +368,49 @@ window.AKP_DATA = {
   /* ---- Cost structure ---------------------------------------------------- */
   /* Straight off the Jan–Sep P&L (cash basis). Cost on this board is cost of
      goods sold plus total expenses, which is what nets against income. */
+  /* Straight off the Jan–Nov P&L (cash basis). Cost on this board is cost of
+     goods sold plus total expenses, which is what nets against income. */
   costLines: {
-    current: "September 2026",
-    prior: "August 2026",
+    current: "November 2026",
+    prior: "October 2026",
     lines: [
-      { name: "Payroll, taxes & benefits", prior: 42480.07, current: 41964.90 },
+      { name: "Payroll, taxes & benefits", prior: 45072.00, current: 48614.00 },
       { name: "Rent",                      prior: 11767.09, current: 11767.09 },
-      { name: "Contract labor & supplies", prior:  2839.71, current:  2090.60 },
-      { name: "Janitorial",                prior:  3285.40, current:   968.79 },
-      { name: "Direct care supplies",      prior:  1402.67, current:   730.72 },
-      { name: "Internet & telephone",      prior:   682.47, current:   682.47 },
-      { name: "Electricity",               prior:   587.81, current:   525.77 },
-      { name: "Dues & subscriptions",      prior:  1730.78, current:   522.26 },
-      { name: "Professional fees",         prior:     0.00, current:   500.00 },
-      { name: "Bank service charges",      prior:   442.80, current:   442.80 },
-      { name: "Advertising & promotion",   prior:   942.36, current:   412.16 },
-      { name: "Insurance",                 prior:     0.00, current:   401.13 },
-      { name: "Interest",                  prior:   358.11, current:   356.85 },
-      { name: "Office expenses",           prior:   176.88, current:   191.14 },
-      { name: "Repairs & maintenance",     prior:   302.00, current:   160.00 },
-      { name: "Meals & entertainment",     prior:   334.64, current:    31.33 },
-      { name: "Children meals",            prior:     0.00, current:    26.20 },
-      { name: "Licenses & permits",        prior:  2077.75, current:     0.00 }
+      { name: "Contract labor & supplies", prior:   529.00, current:  3983.19 },
+      { name: "Dues & subscriptions",      prior:  1152.44, current:  1152.44 },
+      { name: "Direct care supplies",      prior:  1662.87, current:   924.86 },
+      { name: "Advertising & promotion",   prior:  1077.33, current:  1088.89 },
+      { name: "Children meals",            prior:   300.39, current:   731.53 },
+      { name: "Internet & telephone",      prior:   682.95, current:   682.47 },
+      { name: "Insurance",                 prior:   752.68, current:   752.68 },
+      { name: "Repairs & maintenance",     prior:  2366.43, current:   680.00 },
+      { name: "Interest",                  prior:   333.07, current:   330.43 },
+      { name: "Computer & internet",       prior:    14.44, current:   161.80 },
+      { name: "Electricity",               prior:   515.99, current:   129.52 },
+      { name: "Professional fees",         prior:  1320.65, current:   110.00 },
+      { name: "Meals & entertainment",     prior:   299.47, current:    92.54 },
+      { name: "Bank service charges",      prior:    91.25, current:    91.25 },
+      { name: "Office expenses",           prior:   206.20, current:    59.00 },
+      { name: "Janitorial",                prior:  2953.83, current:     0.00 }
     ]
   },
 
   /* ---- Cash -------------------------------------------------------------- */
   cash: {
-    asOf: "September 30, 2026",
+    asOf: "November 30, 2026",
     priorLabel: "a year earlier",
-    /* Every line is now from the same balance sheet, so the net figure no
-       longer mixes dates. */
     lines: [
-      { name: "Cash in bank",         value:  93943.45, prior: 8998.70, asOf: "Sep 30" },
-      { name: "Accounts payable",     value:  -1091.51, prior: null, asOf: "Sep 30" },
-      { name: "Credit card balance",  value: -19293.91, prior: null, asOf: "Sep 30" },
-      { name: "Line of credit drawn", value: -31941.06, prior: null, asOf: "Sep 30" }
+      { name: "Cash in bank",         value:  99220.70, prior: 8998.70, asOf: "Nov 30" },
+      { name: "Accounts payable",     value:  -1091.51, prior: null, asOf: "Nov 30" },
+      { name: "Credit card balance",  value: -17957.41, prior: null, asOf: "Nov 30" },
+      { name: "Line of credit drawn", value: -29919.14, prior: null, asOf: "Nov 30" }
     ],
-    ytdNet: 75896.16,
+    ytdNet: 129021.83,
     ytdNetPrior: -242951.91,
-    totalEquity: 344336.18,
-    note: "Cash, payables and borrowings are all from the balance sheet at 30 September 2026, and " +
-      "the cash line agrees with the bank statement to the cent. Year-to-date net income is " +
-      "through September on a cash basis."
+    totalEquity: 352461.85,
+    note: "Every line is from the balance sheet at 30 November 2026. Cash fell $13,335 in November " +
+      "because $22,500 of owner draws went out against $9,845 of net income — the first month that " +
+      "has happened. Year-to-date net income is through November on a cash basis."
   },
 
   /* ---- August, from the bank statement -----------------------------------
@@ -440,18 +477,19 @@ window.AKP_DATA = {
      day-by-day detail, so a child who is usually full day and occasionally short
      counts as full day. Treat both as the size of a question, not a conclusion. */
   billingMix: {
-    month: "September 2026",
-    childDays: 362,
-    fullDay: { childDays: 329, children: 19, label: "Average day of 5–12 hours" },
-    shortDay: { childDays: 33, children: 2, label: "Average day under 5 hours" },
-    pendingAdmission: { childDays: 66, children: 4, label: "In the Pending Admission room" },
-    avgHoursPerDay: 7.77,
-    note: "Revenue on the P&L is cash collected, and it runs well below the posted rate times " +
-      "child-days. Two things on this report could explain the difference. Some child-days are " +
-      "children whose average day is under five hours, which bills a lower tier than the full day. " +
-      "And some are children in Pending Admission, who attend before approval — those days bill " +
-      "late, or not at all. The two groups may overlap. A remittance showing units by tier would " +
-      "settle it, and it is the largest number on the board that nobody is working on."
+    month: "November 2026",
+    childDays: 303,
+    fullDay: { childDays: 291, children: 21, label: "Average day of 5–12 hours" },
+    shortDay: { childDays: 12, children: 1, label: "Average day under 5 hours" },
+    pendingAdmission: { childDays: 37, children: 3, label: "In the Pending Admission room" },
+    avgHoursPerDay: 7.92,
+    note: "Revenue on the P&L is cash collected, and it runs below the posted rate times child-days. " +
+      "Two things on this report could explain the difference. Some child-days are children whose " +
+      "average day is under five hours, which bills a lower tier than the full day. And some are " +
+      "children in Pending Admission, who attend before approval — those days bill late, or not at " +
+      "all. October is the evidence for the second: it collected $308.01 a child-day against a " +
+      "posted rate of $300.73, which can only mean catch-up on days billed earlier and paid late. " +
+      "Both groups shrank in November. A remittance showing units by tier would settle it."
   },
 
   adSpend: {
@@ -460,7 +498,8 @@ window.AKP_DATA = {
       { label: "Mar", value:  386.41 }, { label: "Apr", value:  566.17 },
       { label: "May", value:  856.45 }, { label: "Jun", value:  537.92 },
       { label: "Jul", value:  689.46 }, { label: "Aug", value:  942.36 },
-      { label: "Sep", value:  412.16 }
+      { label: "Sep", value:  412.16 },
+      { label: "Oct", value: 1077.33 }, { label: "Nov", value: 1088.89 }
     ],
     ytdPrior: 20795.07,
     note: "Advertising is running at a fraction of last year's pace while enrolment climbed and " +
