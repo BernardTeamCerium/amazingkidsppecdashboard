@@ -98,12 +98,8 @@ window.AKP_DATA = {
       { id: "G-1", name: "Monthly revenue",            kind: "money",  metric: "revenue" }   /* target: targets.monthlyRevenue */,
       { id: "G-2", name: "Daily census",               kind: "census", metric: "adc" }       /* target: targets.census */,
       { id: "G-3", name: "Monthly budget",             kind: "money",  metric: "cost", lowerIsBetter: true }  /* target: targets.monthlyCost */,
-      { id: "G-4", name: "Start the school program",   kind: "milestone", task: "T-18" },
-      { id: "G-5", name: "Launch our own management and communication system", kind: "milestone", task: "T-13" },
-      { id: "G-6", name: "Start the therapy program",  kind: "milestone", task: "T-16" },
       { id: "G-7", name: "Monthly investor distribution", target: 25000, kind: "money", metric: "distribution" },
-      { id: "G-8", name: "New patients a month",       target: 2, targetMax: 3, kind: "count", metric: "started" },
-      { id: "G-9", name: "Concept and plan for a second location", kind: "milestone", task: null }
+      { id: "G-8", name: "New patients a month",       target: 2, targetMax: 3, kind: "count", metric: "started" }
     ]
   },
 

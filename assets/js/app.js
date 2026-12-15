@@ -402,8 +402,11 @@
       `Every goal here is stated per month, so every figure is per month — a total drawn over ` +
       `several months is never held against a monthly target. Where a run rate exists the goal is ` +
       `scored on it rather than on one month, which is what being on pace means; the single month ` +
-      `sits beside it. Nothing is typed in twice: the ${milestones.length} programme goals track ` +
-      `their task on the Tasks tab, and the rest read the months.`;
+      `sits beside it. Nothing is typed in twice: ` +
+      (milestones.length
+        ? `the ${milestones.length} programme goals track their task on the Tasks tab, and the rest read the months.`
+        : `every goal reads the months. Programme work lives on the Tasks tab, where it can carry an ` +
+          `owner and a date — this list is for the numbers.`);
   }
 
   /* ======================= Lead band ==================================== */
